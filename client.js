@@ -55,6 +55,9 @@ window.__ModuleLoader__.load({
 .cjf-chip:hover{border-color:var(--dsw-alias-brand-primary)}
 .cjf-chips-topic .cjf-chip{font-size:11.5px;padding:2px 8px}
 .cjf-minorbar{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.cjf-subline{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.cjf-pub{font-size:10.5px;line-height:1.25;color:var(--dsw-alias-label-secondary);
+  max-width:46%;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cjf-minorrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cjf-minorsearch{width:250px;flex:0 0 auto;font-size:12px;padding:4px 8px}
 .cjf-chip[aria-pressed="true"]{font-weight:600;color:var(--dsw-alias-brand-primary);
@@ -153,6 +156,12 @@ window.__ModuleLoader__.load({
       'apply': '应用要求',
       'topic': '大类',
       'minor': '小类',
+      'publisher': '出版社',
+      'pubSearch': '搜出版社：Elsevier / Wiley / MDPI',
+      'pubHint': '按数量排序的前 20 个，可用搜索框找其它',
+      'pubMore': '还有 {n} 个，用搜索框缩小',
+      'pubClear': '清除出版社',
+      'colPublisher': '出版社',
       'minorSearch': '搜小类：法学 / 能源与燃料 / law',
       'minorHint': '可先选大类缩小范围，或直接搜小类名',
       'minorMore': '还有 {n} 个，用搜索框缩小',
@@ -229,6 +238,12 @@ window.__ModuleLoader__.load({
       'apply': 'Apply',
       'topic': 'Major category',
       'minor': 'Minor category',
+      'publisher': 'Publisher',
+      'pubSearch': 'Search a publisher: Elsevier, Wiley, MDPI …',
+      'pubHint': 'Top 20 by count; search for the rest',
+      'pubMore': '{n} more — narrow with the search box',
+      'pubClear': 'Clear publisher',
+      'colPublisher': 'Publisher',
       'minorSearch': 'Search a minor category: law, energy & fuels …',
       'minorHint': 'Pick a major category first to narrow this list, or search a name',
       'minorMore': '{n} more — narrow with the search box',
@@ -348,6 +363,8 @@ window.__ModuleLoader__.load({
       const ifCodes = String(raw.if || '')
       const minorRows = String(raw.minor || '').split('|')
       const minorNames = Array.isArray(raw.minorNames) ? raw.minorNames : []
+      const publishers = Array.isArray(raw.publishers) ? raw.publishers : []
+      const pubCodes = String(raw.pub || '')
       const wosCodes = String(raw.wos || '')
       const fields = Array.isArray(raw.fields) ? raw.fields : []
       const wosNames = Array.isArray(raw.wosNames) ? raw.wosNames : ['']
@@ -376,6 +393,8 @@ window.__ModuleLoader__.load({
         }
         const rawCode = fieldCodes.charCodeAt(i)
         const fieldIndex = rawCode >= 65 && rawCode <= 90 ? rawCode - 65 : -1
+        const pubSlice = pubCodes.slice(i * 3, i * 3 + 3)
+        const pubIndex = /^[0-9a-z]{3}$/.test(pubSlice) ? base36(pubSlice) : -1
         const impact = base36(ifCodes.slice(i * 3, i * 3 + 3)) / 10
         const wosIndex = base36(wosCodes.charAt(i))
         const wosBits = wosMasks[wosIndex] || 0
@@ -400,7 +419,7 @@ window.__ModuleLoader__.load({
         journals[i] = {
           name: names[i], q25: a, q23: b, top: top, oa: oa, trend: trend,
           f: fieldIndex, impact: impact > 0 ? impact : null, wos: wosIndex, wosBits: wosBits,
-          minors: minors,
+          minors: minors, pub: pubIndex < publishers.length ? pubIndex : -1,
         }
       }
       return {
@@ -410,12 +429,14 @@ window.__ModuleLoader__.load({
         matched: Number(raw.matched || 0),
         fields: fields,
         minorNames: minorNames,
+        publishers: publishers,
         wosNames: wosNames,
         wosMasks: wosMasks,
         wosCounts: wosCounts,
         fieldCounts: fieldCounts,
         topicUnmatched: topicUnmatched[0],
         withIf: Number(raw.withIf || 0),
+        withPublisher: Number(raw.withPublisher || 0),
       }
     }
 
@@ -511,10 +532,10 @@ window.__ModuleLoader__.load({
     function parsePrompt(text) {
       const out = {
         q: [], trend: [], top: 'any', oa: 'any', keywords: [], ignored: [], topics: [],
-        ifMin: null, ifMax: null, wos: [], minorWords: [],
+        ifMin: null, ifMax: null, wos: [], minorWords: [], publisherWords: [],
         touched: {
           q: false, trend: false, top: false, oa: false, kw: false, topic: false, if: false,
-          wos: false, minor: false,
+          wos: false, minor: false, pub: false,
         },
       }
       const excludedQ = []
@@ -540,6 +561,15 @@ window.__ModuleLoader__.load({
         const token = String(word).trim()
         if (token.length >= 2) {
           out.minorWords.push(token)
+        }
+        return ' '
+      })
+
+      // Explicit publisher syntax: 出版社:Elsevier / publisher:wiley.
+      s = s.replace(/(?:出版社|出版商|publisher)\s*[:：=]\s*([^\s,，、;；|/]+)/gi, (all, word) => {
+        const token = String(word).trim()
+        if (token.length >= 2) {
+          out.publisherWords.push(token)
         }
         return ' '
       })
@@ -663,6 +693,7 @@ window.__ModuleLoader__.load({
       out.wos = unique(out.wos)
       out.touched.wos = out.wos.length > 0
       out.touched.minor = out.minorWords.length > 0
+      out.touched.pub = out.publisherWords.length > 0
 
       // Chinese topic words become the OpenAlex field they name. Longest
       // patterns run first, so 化学工程 never degrades into 化学.
@@ -781,8 +812,8 @@ window.__ModuleLoader__.load({
     // Filtering and sorting
     // ---------------------------------------------------------------------
     const EMPTY_FILTERS = {
-      topic: [], minor: [], q: [], trend: [], top: 'any', oa: 'any', ifMin: '', ifMax: '',
-      wos: [], kw: '', sort: 'q',
+      topic: [], minor: [], pub: [], q: [], trend: [], top: 'any', oa: 'any', ifMin: '',
+      ifMax: '', wos: [], kw: '', sort: 'q',
     }
 
     // Impact-factor bounds are typed text so an empty box means "no bound".
@@ -819,6 +850,10 @@ window.__ModuleLoader__.load({
         if (!hitMinor) {
           return false
         }
+      }
+      const pubs = filters.pub || []
+      if (pubs.length > 0 && pubs.indexOf(journal.pub) < 0) {
+        return false
       }
       const wosBits = filters.wos || []
       if (wosBits.length > 0) {
@@ -1076,6 +1111,7 @@ window.__ModuleLoader__.load({
       const rows = props.rows
       const fields = props.fields || []
       const minorNames = props.minorNames || []
+      const publishers = props.publishers || []
       return h('div', { className: 'cjf-list' },
         h('div', { className: 'cjf-headrow' },
           h('span', null, m('colName')),
@@ -1094,11 +1130,14 @@ window.__ModuleLoader__.load({
         props.visible.map((journal, index) => h('div', { key: journal.name + index, className: 'cjf-row' },
           h('span', { className: 'cjf-namecell' },
             h('span', { className: 'cjf-name', title: journal.name }, journal.name),
-            h('span', {
-              className: 'cjf-topic',
-              title: subtitleTitle(journal, fields, minorNames),
-            },
-              subtitleText(journal, fields, minorNames),
+            h('span', { className: 'cjf-subline' },
+              h('span', {
+                className: 'cjf-topic',
+                title: subtitleTitle(journal, fields, minorNames),
+              }, subtitleText(journal, fields, minorNames)),
+              journal.pub >= 0 && publishers[journal.pub]
+                ? h('span', { className: 'cjf-pub', title: publishers[journal.pub] }, publishers[journal.pub])
+                : null,
             ),
           ),
           h(QuartilePill, { n: journal.q25 }),
@@ -1125,6 +1164,7 @@ window.__ModuleLoader__.load({
       const [prompt, setPrompt] = React.useState('')
       const [notice, setNotice] = React.useState(null)
       const [minorQuery, setMinorQuery] = React.useState('')
+      const [pubQuery, setPubQuery] = React.useState('')
       const [exportUrl, setExportUrl] = React.useState(null)
       const promptRef = React.useRef(null)
       const linkRef = React.useRef(null)
@@ -1198,6 +1238,58 @@ window.__ModuleLoader__.load({
         }
         return counts
       }, [rows])
+
+      // Publisher candidates: counted inside the current 大类/小类 selection, so
+      // the list answers "who publishes in this slice".
+      const pubInfo = React.useMemo(() => {
+        if (data === null) {
+          return { list: [], counts: new Map() }
+        }
+        const counts = new Map()
+        for (const journal of data.journals) {
+          if (journal.pub < 0) {
+            continue
+          }
+          if (filters.topic.length > 0 && filters.topic.indexOf(journal.f) < 0) {
+            continue
+          }
+          if (filters.minor.length > 0) {
+            let hit = false
+            for (const m of journal.minors) {
+              if (filters.minor.indexOf(m) >= 0) { hit = true; break }
+            }
+            if (!hit) {
+              continue
+            }
+          }
+          counts.set(journal.pub, (counts.get(journal.pub) || 0) + 1)
+        }
+        const needle = pubQuery.trim().toLowerCase()
+        const list = []
+        for (const entry of counts) {
+          if (needle !== '' && String(data.publishers[entry[0]]).toLowerCase().indexOf(needle) < 0) {
+            continue
+          }
+          list.push(entry)
+        }
+        list.sort((a, b) => b[1] - a[1])
+        return { list: list, counts: counts }
+      }, [data, filters.topic, filters.minor, pubQuery])
+
+      const PUB_CAP = 20
+      const shownPubs = []
+      for (const index of filters.pub) {
+        shownPubs.push(index)
+      }
+      for (const entry of pubInfo.list) {
+        if (shownPubs.length >= PUB_CAP) {
+          break
+        }
+        if (shownPubs.indexOf(entry[0]) < 0) {
+          shownPubs.push(entry[0])
+        }
+      }
+      const pubHidden = pubInfo.list.filter((entry) => shownPubs.indexOf(entry[0]) < 0).length
 
       // Minor-category candidates: counted inside the selected major categories
       // (or everywhere when none is selected) and narrowed by the search box.
@@ -1276,6 +1368,10 @@ window.__ModuleLoader__.load({
         setNotice(null)
         setFilters((current) => ({ ...current, topic: toggle(current.topic, value) }))
       }
+      const togglePub = (value) => {
+        setNotice(null)
+        setFilters((current) => ({ ...current, pub: toggle(current.pub, value) }))
+      }
       const toggleMinor = (value) => {
         setNotice(null)
         setFilters((current) => ({ ...current, minor: toggle(current.minor, value) }))
@@ -1299,7 +1395,20 @@ window.__ModuleLoader__.load({
         const parsed = parsePrompt(prompt)
         const touched = parsed.touched
         const nothing = !touched.q && !touched.trend && !touched.top && !touched.oa &&
-          !touched.kw && !touched.topic && !touched.if && !touched.wos && !touched.minor
+          !touched.kw && !touched.topic && !touched.if && !touched.wos && !touched.minor &&
+          !touched.pub
+        const pubIndexes = []
+        if (touched.pub && data !== null) {
+          for (const word of parsed.publisherWords) {
+            const needle = word.toLowerCase()
+            for (let i = 0; i < data.publishers.length; i += 1) {
+              if (String(data.publishers[i]).toLowerCase().indexOf(needle) >= 0 &&
+                pubIndexes.indexOf(i) < 0) {
+                pubIndexes.push(i)
+              }
+            }
+          }
+        }
         const minorIndexes = []
         if (touched.minor && data !== null) {
           for (const word of parsed.minorWords) {
@@ -1341,6 +1450,7 @@ window.__ModuleLoader__.load({
           top: touched.top ? parsed.top : current.top,
           oa: touched.oa ? parsed.oa : current.oa,
           minor: touched.minor && minorIndexes.length > 0 ? minorIndexes : current.minor,
+          pub: touched.pub && pubIndexes.length > 0 ? pubIndexes : current.pub,
           wos: touched.wos ? parsed.wos : current.wos,
           ifMin: touched.if ? (parsed.ifMin === null ? '' : String(parsed.ifMin)) : current.ifMin,
           ifMax: touched.if ? (parsed.ifMax === null ? '' : String(parsed.ifMax)) : current.ifMax,
@@ -1355,7 +1465,7 @@ window.__ModuleLoader__.load({
 
       const exportCsv = () => {
         const head = [m('colName'), '2025', '2023', m('trend'), m('colIf'), m('colTop'), m('colOa'),
-          m('colField'), m('colMinor'), m('colWos')]
+          m('colField'), m('colMinor'), m('colPublisher'), m('colWos')]
         const lines = [head.map(csvCell).join(',')]
         for (const journal of rows) {
           lines.push([
@@ -1370,6 +1480,7 @@ window.__ModuleLoader__.load({
               ? (/^en/i.test(activeLocale()) ? data.fields[journal.f].en : data.fields[journal.f].zh)
               : m('topicUnknown')),
             csvCell((journal.minors || []).map((minor) => (data.minorNames[minor] || {}).zh || '').filter(Boolean).join('; ')),
+            csvCell(journal.pub >= 0 ? data.publishers[journal.pub] : ''),
             csvCell(wosLabel(data, journal.wos)),
           ].join(','))
         }
@@ -1499,6 +1610,44 @@ window.__ModuleLoader__.load({
                 }),
                 minorHidden > 0
                   ? h('span', { className: 'cjf-muted' }, m('minorMore', { n: number(minorHidden) }))
+                  : null,
+              ),
+            ),
+          ),
+          h('div', { className: 'cjf-group' },
+            h('span', { className: 'cjf-label' }, m('publisher')),
+            h('div', { className: 'cjf-minorbar' },
+              h('div', { className: 'cjf-minorrow' },
+                h('input', {
+                  className: 'cjf-input cjf-minorsearch',
+                  value: pubQuery,
+                  placeholder: m('pubSearch'),
+                  'aria-label': m('pubSearch'),
+                  onChange: (event) => setPubQuery(event.target.value),
+                }),
+                filters.pub.length > 0
+                  ? h('button', {
+                    type: 'button',
+                    className: 'cjf-btn',
+                    onClick: () => {
+                      setNotice(null)
+                      setFilters((current) => ({ ...current, pub: [] }))
+                    },
+                  }, m('pubClear'))
+                  : null,
+                filters.pub.length === 0 && pubQuery === ''
+                  ? h('span', { className: 'cjf-muted' }, m('pubHint'))
+                  : null,
+              ),
+              h('div', { className: 'cjf-chips cjf-chips-topic' },
+                shownPubs.map((index) => h(Chip, {
+                  key: 'pub' + index,
+                  on: filters.pub.indexOf(index) >= 0,
+                  onClick: () => togglePub(index),
+                  title: number(pubInfo.counts.get(index) || 0) + ' 本',
+                }, String(data.publishers[index] || ''))),
+                pubHidden > 0
+                  ? h('span', { className: 'cjf-muted' }, m('pubMore', { n: number(pubHidden) }))
                   : null,
               ),
             ),
@@ -1638,6 +1787,7 @@ window.__ModuleLoader__.load({
                   visible: visible,
                   fields: data.fields,
                   minorNames: data.minorNames,
+                  publishers: data.publishers,
                   sort: filters.sort,
                   onSortIf: () => {
                     setNotice(null)

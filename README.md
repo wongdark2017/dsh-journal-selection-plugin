@@ -13,10 +13,12 @@
   - 影响因子：`IF>5`、`影响因子5分以上`、`5分以上`、`if 3-8`、`IF<2`
   - 学科：`材料`、`医学`、`工程`、`社科`、`综合类`、`农林`、`计算机`…（对应 21 个中科院大类）
   - 小类：`小类:法学`、`小类=law`、`minor:能源与燃料`（小类名支持中英文，模糊匹配）
+  - 出版社：`出版社:Elsevier`、`出版社=wiley`、`publisher:mdpi`
   - Top / OA：`top`、`非OA`、`no OA`、`开源`
   - WoS：`SCIE`、`sci`、`SSCI`、`ESCI`、`AHCI`
   - 刊名：`刊名含 energy`、`排除 review`、`-review`
 - **大类 + 小类两级选择**：21 个大类；选中大类后，小类列表自动收窄到该大类下的 254 个中相关的那部分，**小类可用搜索框直接找**（输入「法学」「能源与燃料」「law」），可多选。
+- **出版社**：3,158 家（Elsevier 2,303 本、Taylor & Francis 1,732、Springer 1,588、Wiley 1,429、SAGE 899…），可搜索、可多选，候选按当前大类/小类范围内的数量排序；每行第二行右侧显示出版社，CSV 也有该列。
 - **也可以纯手点**：大类、小类、分区、升降、Top、OA、IF 区间、WoS 索引各一行标签/输入框。
 - **排序**：分区优先 / 影响因子 高→低 / 影响因子 低→高 / 刊名 / 变化幅度；点表头「影响因子」也能切换升降序。
 - **导出 CSV**：期刊名、2025 分区、2023 分区、变化、影响因子、Top、Open Access、中科院大类、WoS 索引（UTF-8 BOM，Excel 直接打开）。表格只渲染前 300 条，CSV 是全量。
@@ -38,9 +40,11 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 | 内容 | 来源 | 覆盖 |
 |---|---|---|
 | 2025 分区、2023 分区、Top、Open Access | 2025 中科院分区表（用户提供的 `2025中科院分区表完整版附2023vs2025对比版.xlsx`） | 21,772 / 21,772 |
+| **出版社** | OpenAlex `host_organization_name`，按 ISSN 匹配 | 19,465 / 21,772（89.4%），3,158 家 |
 | 中科院大类、**小类**、WoS 索引、2024 JCR 影响因子 | 公开流通的 2025 分区表合并数据（`FQBJCR2025-UTF8.csv` + ShowJCR 的 `JCR2024-UTF8.csv`） | 大类 21,772；小类 21,772（254 个，最多 6 个/本）；IF 20,872（95.9%） |
 
 - 两张表的刊名 **100% 对得上**，分区逐条核对 **0 处不一致**。
+- 出版社是 **OpenAlex 的 host organization**：学协会刊常显示为学协会本身（如 Science → AAAS、Nature → Nature Portfolio），未匹配到的为空。
 - 影响因子是 **Clarivate JCR 2024**（2025 年 6 月发布）；未被 JCR 收录的 900 本显示「—」，一旦设置 IF 边界就会被排除。
 - WoS 索引共 4 类（可多选，并集）：SCIE 9,426 / SSCI 3,525 / ESCI 8,217 / AHCI 1,742；4 本无索引。
 - **合规提示**：分区表与 JCR 的版权归中国科学院文献情报中心与 Clarivate 所有。本仓库内的 `data/journals.json` 只是**便于个人科研使用的离线副本**，仅供个人研究参考；商业用途或再分发前请自行确认授权。不使用这些数据时删掉 `data/` 并自行生成即可（见下）。
@@ -57,6 +61,8 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 | `field` | 每行 1 个字符，大类下标（`A` = 0）或 `.` = 未知 |
 | `minor` | 每行一串 2 字符的 base36 小类下标（可多个），行与行之间用 `\|` 分隔；空串 = 无小类 |
 | `minorNames` | 小类表，`{zh,en}`，254 项 |
+| `pub` | 每行 3 个字符的 base36 出版社下标（`---` = 未知） |
+| `publishers` | 出版社名表，3,158 项 |
 | `if` | 每行 3 个字符的 base36，表示影响因子 ×10（`000` = 无 IF） |
 | `wos` | 每行 1 个字符，base36 的 `wosNames` 下标 |
 | `fields` / `wosNames` | 大类表（`{zh,en}`）与 WoS 标记表 |
@@ -71,6 +77,7 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 | `小类:法学` | 精确的 **427 本** 法学小类期刊（Q1 9 / Q2 36 / Q3 77 / Q4 305） |
 | `小类:法学 2区以上` | 法学小类里 Q1–Q2 的 45 本 |
 | `材料 IF>10 SCIE` | 材料科学大类、IF ≥ 10、被 SCIE 收录 |
+| `出版社:Elsevier 小类:法学` | Elsevier 出版的法学小类期刊（4 本） |
 | `2区以上 非OA 升级 energy` | Q1–Q2、非 OA、2025 相比 2023 升级、刊名含 energy |
 
 ## 开发

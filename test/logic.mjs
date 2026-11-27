@@ -96,6 +96,8 @@ const cases = [
   ['ESCI 非OA', { wos: [4], oa: 'no' }],
   ['小类:法学', { minorWords: ['法学'] }],
   ['小类=law 2区', { minorWords: ['law'], q: [2] }],
+  ['出版社:Elsevier', { publisherWords: ['Elsevier'] }],
+  ['出版社=wiley 2区', { publisherWords: ['wiley'], q: [2] }],
 ]
 for (const [text, expected] of cases) {
   const got = parsePrompt(text)
@@ -209,6 +211,23 @@ for (const m of governance.minors) {
   assert.ok(hit.indexOf(governance) >= 0, 'minor ' + data.minorNames[m].zh + ' keeps the journal')
 }
 
+// publishers
+assert.equal(data.publishers.length, 3158, 'publisher table size')
+assert.equal(data.withPublisher, 19465, 'journals with a publisher')
+for (const j of data.journals) {
+  assert.ok(j.pub === -1 || (j.pub >= 0 && j.pub < data.publishers.length), 'publisher index in range: ' + j.name)
+}
+const elsevier = data.publishers.indexOf('Elsevier BV')
+assert.ok(elsevier >= 0, 'Elsevier in the publisher table')
+const elsevierRows = filterRows(data.journals, { ...emptyFilter, pub: [elsevier] })
+assert.equal(elsevierRows.length, 2303, 'Elsevier rows')
+const lawElsevier = filterRows(data.journals, { ...emptyFilter, minor: [lawIndex], pub: [elsevier] })
+assert.equal(lawElsevier.length, 4, 'law journals published by Elsevier')
+assert.equal(data.publishers[data.journals.find((j) => j.name === 'NATURE').pub], 'Nature Portfolio',
+  'Nature publisher')
+assert.equal(data.publishers[data.journals.find((j) => j.name === 'SCIENCE').pub],
+  'American Association for the Advancement of Science', 'Science publisher')
+
 // the case the user reported: a comprehensive journal must sit in 综合性期刊
 const sciRep = data.journals.find((j) => j.name === 'Scientific Reports')
 assert.ok(sciRep, 'Scientific Reports present')
@@ -227,11 +246,12 @@ for (const name of ['Scientific Reports', 'PLoS One', 'Nature', 'Science', 'PNAS
 const touched = parsePrompt('升级')
 assert.deepEqual(touched.touched,
   { q: false, trend: true, top: false, oa: false, kw: false, topic: false, if: false, wos: false,
-    minor: false },
+    minor: false, pub: false },
   'touched flags')
-const touchedAll = parsePrompt('2区以上 非OA top graphene 新增 材料 IF>5 SCIE 小类:法学')
+const touchedAll = parsePrompt('2区以上 非OA top graphene 新增 材料 IF>5 SCIE 小类:法学 出版社:Wiley')
 assert.deepEqual(touchedAll.touched,
-  { q: true, trend: true, top: true, oa: true, kw: true, topic: true, if: true, wos: true, minor: true },
+  { q: true, trend: true, top: true, oa: true, kw: true, topic: true, if: true, wos: true,
+    minor: true, pub: true },
   'all touched')
 const touchedWos = parsePrompt('SCIE')
 assert.equal(touchedWos.touched.wos, true, 'sci alone touches wos')
