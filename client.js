@@ -88,6 +88,7 @@ window.__ModuleLoader__.load({
 .cjf-topic{font-size:10.5px;line-height:1.25;color:var(--dsw-alias-label-secondary);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cjf-topic-wos{color:var(--dsw-alias-label-secondary);opacity:.85}
+.cjf-chips-topic .cjf-chip{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cjf-chipcount{margin-left:5px;font-size:10.5px;opacity:.7;font-variant-numeric:tabular-nums}
 .cjf-q{display:inline-block;min-width:26px;text-align:center;font-size:11px;padding:1px 6px;
   border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);
@@ -364,6 +365,11 @@ window.__ModuleLoader__.load({
       const minorRows = String(raw.minor || '').split('|')
       const minorNames = Array.isArray(raw.minorNames) ? raw.minorNames : []
       const publishers = Array.isArray(raw.publishers) ? raw.publishers : []
+      // Prebuilt search text per publisher: name + acronym + aliases, so "mdpi"
+      // finds "Multidisciplinary Digital Publishing Institute".
+      const pubSearch = Array.isArray(raw.pubSearch) && raw.pubSearch.length === publishers.length
+        ? raw.pubSearch
+        : publishers.map((name) => String(name).toLowerCase())
       const pubCodes = String(raw.pub || '')
       const wosCodes = String(raw.wos || '')
       const fields = Array.isArray(raw.fields) ? raw.fields : []
@@ -430,6 +436,7 @@ window.__ModuleLoader__.load({
         fields: fields,
         minorNames: minorNames,
         publishers: publishers,
+        pubSearch: pubSearch,
         wosNames: wosNames,
         wosMasks: wosMasks,
         wosCounts: wosCounts,
@@ -1267,7 +1274,7 @@ window.__ModuleLoader__.load({
         const needle = pubQuery.trim().toLowerCase()
         const list = []
         for (const entry of counts) {
-          if (needle !== '' && String(data.publishers[entry[0]]).toLowerCase().indexOf(needle) < 0) {
+          if (!publisherMatches(data, entry[0], needle)) {
             continue
           }
           list.push(entry)
@@ -1872,6 +1879,28 @@ window.__ModuleLoader__.load({
       ['SCIE', 1], ['SSCI', 2], ['ESCI', 4], ['AHCI', 8],
     ]
 
+    // Publisher search: an acronym ("mdpi", "acs", "oup") must match a whole
+    // token, so "oup" does not hit "group"; longer needles may match inside a
+    // name, and a phrase with a space matches the name text as-is.
+    function publisherMatches(data, index, needle) {
+      if (data === null || needle === '') {
+        return true
+      }
+      const haystack = data.pubSearch[index] === undefined
+        ? String(data.publishers[index]).toLowerCase()
+        : String(data.pubSearch[index]).toLowerCase()
+      if (needle.indexOf(' ') >= 0) {
+        return haystack.indexOf(needle) >= 0
+      }
+      const tokens = haystack.split(/[^a-z0-9&+]+/)
+      for (const token of tokens) {
+        if (token !== '' && (token === needle || token.indexOf(needle) === 0)) {
+          return true
+        }
+      }
+      return needle.length > 4 && haystack.indexOf(needle) >= 0
+    }
+
     function wosMask(label) {
       let mask = 0
       for (const entry of WOS_KEYS) {
@@ -1977,6 +2006,7 @@ window.__ModuleLoader__.load({
         ResultList: ResultList,
         setOverlayOpen: setOverlayOpen,
         categoryWords: CATEGORY_WORDS,
+        publisherMatches: publisherMatches,
         nameWords: NAME_WORDS,
         parsePrompt: parsePrompt,
         decode: decode,

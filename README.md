@@ -19,6 +19,7 @@
   - 刊名：`刊名含 energy`、`排除 review`、`-review`
 - **大类 + 小类两级选择**：21 个大类；选中大类后，小类列表自动收窄到该大类下的 254 个中相关的那部分，**小类可用搜索框直接找**（输入「法学」「能源与燃料」「law」），可多选。
 - **出版社**：3,158 家（Elsevier 2,303 本、Taylor & Francis 1,732、Springer 1,588、Wiley 1,429、SAGE 899…），可搜索、可多选，候选按当前大类/小类范围内的数量排序；每行第二行右侧显示出版社，CSV 也有该列。
+  搜索认缩写与别名：`mdpi` → Multidisciplinary Digital Publishing Institute、`plos`、`bmc`、`oup`、`rsc`、`lww`、`t&f`、`acs`、`ieee` 等都能直接命中（缩写按整词匹配，`oup` 不会误中 `group`）。
 - **也可以纯手点**：大类、小类、分区、升降、Top、OA、IF 区间、WoS 索引各一行标签/输入框。
 - **排序**：分区优先 / 影响因子 高→低 / 影响因子 低→高 / 刊名 / 变化幅度；点表头「影响因子」也能切换升降序。
 - **导出 CSV**：期刊名、2025 分区、2023 分区、变化、影响因子、Top、Open Access、中科院大类、WoS 索引（UTF-8 BOM，Excel 直接打开）。表格只渲染前 300 条，CSV 是全量。
@@ -63,6 +64,7 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 | `minorNames` | 小类表，`{zh,en}`，254 项 |
 | `pub` | 每行 3 个字符的 base36 出版社下标（`---` = 未知） |
 | `publishers` | 出版社名表，3,158 项 |
+| `pubSearch` | 每家的搜索文本（小写名 + 缩写 + 别名），与 `publishers` 等长 |
 | `if` | 每行 3 个字符的 base36，表示影响因子 ×10（`000` = 无 IF） |
 | `wos` | 每行 1 个字符，base36 的 `wosNames` 下标 |
 | `fields` / `wosNames` | 大类表（`{zh,en}`）与 WoS 标记表 |

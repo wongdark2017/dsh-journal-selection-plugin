@@ -228,6 +228,31 @@ assert.equal(data.publishers[data.journals.find((j) => j.name === 'NATURE').pub]
 assert.equal(data.publishers[data.journals.find((j) => j.name === 'SCIENCE').pub],
   'American Association for the Advancement of Science', 'Science publisher')
 
+// publisher search: acronyms must resolve to the right publisher
+const mdpi = data.publishers.indexOf('Multidisciplinary Digital Publishing Institute')
+assert.ok(mdpi >= 0, 'MDPI stored under its full name')
+assert.equal(api.__internal.publisherMatches(data, mdpi, 'mdpi'), true, 'mdpi matches its full name')
+assert.equal(api.__internal.publisherMatches(data, mdpi, 'mdp'), true, 'partial acronym matches')
+assert.equal(api.__internal.publisherMatches(data, mdpi, 'digital publishing'), true, 'phrase matches')
+
+function publisherHits(needle) {
+  const hits = []
+  for (let i = 0; i < data.publishers.length; i += 1) {
+    if (api.__internal.publisherMatches(data, i, needle)) hits.push(data.publishers[i])
+  }
+  return hits
+}
+assert.deepEqual(publisherHits('mdpi'), ['Multidisciplinary Digital Publishing Institute'], 'mdpi is unique')
+assert.deepEqual(publisherHits('plos'), ['Public Library of Science'], 'plos')
+assert.deepEqual(publisherHits('bmc'), ['BioMed Central'], 'bmc')
+assert.deepEqual(publisherHits('oup'), ['Oxford University Press'], 'oup does not hit "group"')
+assert.deepEqual(publisherHits('rsc'), ['Royal Society of Chemistry'], 'rsc does not hit "Inderscience"')
+assert.deepEqual(publisherHits('lww'), ['Lippincott Williams & Wilkins'], 'lww')
+assert.deepEqual(publisherHits('t&f'), ['Taylor & Francis'], 't&f')
+assert.ok(publisherHits('acs').indexOf('American Chemical Society') >= 0, 'acs finds ACS')
+assert.ok(publisherHits('ieee').length >= 5, 'ieee finds the IEEE societies')
+assert.equal(publisherHits('elsevier').length, 1, 'elsevier')
+
 // the case the user reported: a comprehensive journal must sit in 综合性期刊
 const sciRep = data.journals.find((j) => j.name === 'Scientific Reports')
 assert.ok(sciRep, 'Scientific Reports present')
