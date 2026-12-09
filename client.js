@@ -89,6 +89,7 @@ window.__ModuleLoader__.load({
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cjf-topic-wos{color:var(--dsw-alias-label-secondary);opacity:.85}
 .cjf-chips-topic .cjf-chip{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cjf-divider{width:1px;height:16px;background:var(--dsw-alias-border-l1);margin:0 2px}
 .cjf-chipcount{margin-left:5px;font-size:10.5px;opacity:.7;font-variant-numeric:tabular-nums}
 .cjf-q{display:inline-block;min-width:26px;text-align:center;font-size:11px;padding:1px 6px;
   border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);
@@ -171,9 +172,13 @@ window.__ModuleLoader__.load({
       'topicUnknown': '未分类',
       'topicUnknownHint': '这条期刊在 2025 分区表里没有大类记录',
       'coverage': '其中 {n} 本有影响因子',
-      'wos': 'WoS 索引',
+      'wos': '收录索引',
+      'eiNoSci': '非SCI',
+      'eiNoSciHint': 'EI 收录但未被 SCIE 收录（{n} 本）',
       'wosHint': '{label}（{n} 本）',
       'wosCount': '{n} 本',
+      'ei': 'EI 收录',
+      'eiCount': '全表 {n} 本',
       'impact': '影响因子',
       'ifMin': '最低',
       'ifMax': '最高',
@@ -217,6 +222,7 @@ window.__ModuleLoader__.load({
       'colField': '学科领域',
       'colIf': '影响因子',
       'colWos': 'WoS 索引',
+      'colEi': 'EI 收录',
       'more': '仅显示前 {cap} 条，导出 CSV 可拿到全部 {n} 条',
       'empty': '没有符合条件的期刊。放宽分区或变化条件，或减少刊名关键词再试。',
       'parsed': '已按你的要求更新条件',
@@ -253,9 +259,13 @@ window.__ModuleLoader__.load({
       'topicUnknown': 'Unclassified',
       'topicUnknownHint': 'The 2025 partition table has no major category for this title',
       'coverage': '{n} titles carry an impact factor',
-      'wos': 'WoS index',
+      'wos': 'Indexing',
+      'eiNoSci': 'not SCI',
+      'eiNoSciHint': 'Indexed by EI but not by SCIE ({n} titles)',
       'wosHint': '{label} ({n} titles)',
       'wosCount': '{n} titles',
+      'ei': 'EI (Compendex)',
+      'eiCount': '{n} titles in the table',
       'impact': 'Impact factor',
       'ifMin': 'min',
       'ifMax': 'max',
@@ -299,6 +309,7 @@ window.__ModuleLoader__.load({
       'colField': 'Topic',
       'colIf': 'Impact factor',
       'colWos': 'WoS index',
+      'colEi': 'EI',
       'more': 'Showing the first {cap} rows; export the CSV for all {n}',
       'empty': 'No journal matches. Relax the quartile or change filters, or drop a name keyword.',
       'parsed': 'Filters updated from your requirement',
@@ -372,11 +383,16 @@ window.__ModuleLoader__.load({
         : publishers.map((name) => String(name).toLowerCase())
       const pubCodes = String(raw.pub || '')
       const wosCodes = String(raw.wos || '')
+      // One character per journal: '1' when Compendex indexes it. Absent in a
+      // payload built before EI was added, which reads as "not indexed".
+      const eiCodes = String(raw.ei || '')
       const fields = Array.isArray(raw.fields) ? raw.fields : []
       const wosNames = Array.isArray(raw.wosNames) ? raw.wosNames : ['']
       // One bit per Web of Science index: 1 SCIE, 2 SSCI, 4 ESCI, 8 AHCI.
       const wosMasks = wosNames.map(wosMask)
-      const wosCounts = [0, 0, 0, 0]
+      const wosCounts = WOS_KEYS.map(() => 0)
+      let eiCount = 0
+      let eiNoSciCount = 0
       const journals = new Array(names.length)
       const fieldCounts = new Array(fields.length)
       const topicUnmatched = [0]
@@ -404,6 +420,13 @@ window.__ModuleLoader__.load({
         const impact = base36(ifCodes.slice(i * 3, i * 3 + 3)) / 10
         const wosIndex = base36(wosCodes.charAt(i))
         const wosBits = wosMasks[wosIndex] || 0
+        const ei = eiCodes.charAt(i) === '1'
+        if (ei) {
+          eiCount += 1
+          if ((wosBits & 1) === 0) {
+            eiNoSciCount += 1
+          }
+        }
         for (let bit = 0; bit < 4; bit += 1) {
           if ((wosBits & (1 << bit)) !== 0) {
             wosCounts[bit] += 1
@@ -425,6 +448,7 @@ window.__ModuleLoader__.load({
         journals[i] = {
           name: names[i], q25: a, q23: b, top: top, oa: oa, trend: trend,
           f: fieldIndex, impact: impact > 0 ? impact : null, wos: wosIndex, wosBits: wosBits,
+          ei: ei,
           minors: minors, pub: pubIndex < publishers.length ? pubIndex : -1,
         }
       }
@@ -440,10 +464,13 @@ window.__ModuleLoader__.load({
         wosNames: wosNames,
         wosMasks: wosMasks,
         wosCounts: wosCounts,
+        eiCount: eiCount,
+        eiNoSciCount: eiNoSciCount,
         fieldCounts: fieldCounts,
         topicUnmatched: topicUnmatched[0],
         withIf: Number(raw.withIf || 0),
         withPublisher: Number(raw.withPublisher || 0),
+        withEI: Number(raw.withEI || 0),
       }
     }
 
@@ -538,11 +565,11 @@ window.__ModuleLoader__.load({
 
     function parsePrompt(text) {
       const out = {
-        q: [], trend: [], top: 'any', oa: 'any', keywords: [], ignored: [], topics: [],
+        q: [], trend: [], top: 'any', oa: 'any', ei: 'any', keywords: [], ignored: [], topics: [],
         ifMin: null, ifMax: null, wos: [], minorWords: [], publisherWords: [],
         touched: {
           q: false, trend: false, top: false, oa: false, kw: false, topic: false, if: false,
-          wos: false, minor: false, pub: false,
+          wos: false, minor: false, pub: false, ei: false,
         },
       }
       const excludedQ = []
@@ -687,6 +714,13 @@ window.__ModuleLoader__.load({
         return true
       }
 
+      // "EI 但非 SCI" either way round selects the compound state.
+      let compoundEI = false
+      s = s.replace(/(?:ei|engineering index|compendex|工程索引)\s*(?:收录)?\s*(?:但|且)?\s*(?:非|不是|不含|排除|没有|无)\s*(?:sci|scie)\b/gi,
+        () => { compoundEI = true; return ' ' })
+      s = s.replace(/(?:非|不是|不含|排除|没有|无)\s*(?:sci|scie)\s*(?:收录)?\s*的?\s*(?:ei|engineering index|compendex|工程索引)/gi,
+        () => { compoundEI = true; return ' ' })
+
       // Web of Science index words. "SCI" is what people usually mean by an
       // SCIE journal, so it selects SCIE.
       const WOS_WORDS = [['ssci', 2], ['esci', 4], ['ahci', 8], ['scie|\\bsci\\b', 1]]
@@ -731,6 +765,17 @@ window.__ModuleLoader__.load({
         out.oa = 'no'
       } else if (claimed(OA)) {
         out.oa = 'yes'
+      }
+
+      // Compendex / EI: "ei", "EI收录", "工程索引". The look-ahead keeps "ei"
+      // from matching inside words such as "seismic" or "Leibniz".
+      const EI = 'ei(?![a-z])|engineering index|compendex|工程索引'
+      if (compoundEI) {
+        out.ei = 'yesNoSci'
+      } else if (negated(EI)) {
+        out.ei = 'no'
+      } else if (claimed(EI)) {
+        out.ei = 'yes'
       }
 
       const TRENDS = [
@@ -787,6 +832,7 @@ window.__ModuleLoader__.load({
       out.touched.trend = out.trend.length > 0
       out.touched.top = out.top !== 'any'
       out.touched.oa = out.oa !== 'any'
+      out.touched.ei = out.ei !== 'any'
       out.touched.kw = out.keywords.length > 0
       out.touched.topic = out.topics.length > 0
 
@@ -820,7 +866,7 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
     const EMPTY_FILTERS = {
       topic: [], minor: [], pub: [], q: [], trend: [], top: 'any', oa: 'any', ifMin: '',
-      ifMax: '', wos: [], kw: '', sort: 'q',
+      ifMax: '', wos: [], ei: 'any', kw: '', sort: 'q',
     }
 
     // Impact-factor bounds are typed text so an empty box means "no bound".
@@ -868,6 +914,17 @@ window.__ModuleLoader__.load({
         if ((journal.wosBits & wanted) === 0) {
           return false
         }
+      }
+      // EI state: any / yes / no / "EI but not SCIE" (the compound).
+      const eiState = filters.ei === undefined ? 'any' : filters.ei
+      if (eiState === 'yes' && !journal.ei) {
+        return false
+      }
+      if (eiState === 'no' && journal.ei) {
+        return false
+      }
+      if (eiState === 'yesNoSci' && (!journal.ei || (journal.wosBits & 1) !== 0)) {
+        return false
       }
       const ifMin = paramNumber(filters.ifMin)
       const ifMax = paramNumber(filters.ifMax)
@@ -1088,6 +1145,9 @@ window.__ModuleLoader__.load({
       if (journal.wosBits !== 0) {
         parts.push(wosBitsLabel(null, journal.wosBits))
       }
+      if (journal.ei) {
+        parts.push('EI')
+      }
       return parts.join(' · ')
     }
 
@@ -1103,6 +1163,9 @@ window.__ModuleLoader__.load({
       }
       if (journal.wosBits !== 0) {
         parts.push(wosBitsLabel(null, journal.wosBits))
+      }
+      if (journal.ei) {
+        parts.push(m('colEi'))
       }
       return parts.join(' · ')
     }
@@ -1403,7 +1466,7 @@ window.__ModuleLoader__.load({
         const touched = parsed.touched
         const nothing = !touched.q && !touched.trend && !touched.top && !touched.oa &&
           !touched.kw && !touched.topic && !touched.if && !touched.wos && !touched.minor &&
-          !touched.pub
+          !touched.pub && !touched.ei
         const pubIndexes = []
         if (touched.pub && data !== null) {
           for (const word of parsed.publisherWords) {
@@ -1456,6 +1519,7 @@ window.__ModuleLoader__.load({
           trend: touched.trend ? parsed.trend : current.trend,
           top: touched.top ? parsed.top : current.top,
           oa: touched.oa ? parsed.oa : current.oa,
+          ei: touched.ei ? parsed.ei : current.ei,
           minor: touched.minor && minorIndexes.length > 0 ? minorIndexes : current.minor,
           pub: touched.pub && pubIndexes.length > 0 ? pubIndexes : current.pub,
           wos: touched.wos ? parsed.wos : current.wos,
@@ -1472,7 +1536,7 @@ window.__ModuleLoader__.load({
 
       const exportCsv = () => {
         const head = [m('colName'), '2025', '2023', m('trend'), m('colIf'), m('colTop'), m('colOa'),
-          m('colField'), m('colMinor'), m('colPublisher'), m('colWos')]
+          m('colField'), m('colMinor'), m('colPublisher'), m('colWos'), m('colEi')]
         const lines = [head.map(csvCell).join(',')]
         for (const journal of rows) {
           lines.push([
@@ -1489,6 +1553,7 @@ window.__ModuleLoader__.load({
             csvCell((journal.minors || []).map((minor) => (data.minorNames[minor] || {}).zh || '').filter(Boolean).join('; ')),
             csvCell(journal.pub >= 0 ? data.publishers[journal.pub] : ''),
             csvCell(wosLabel(data, journal.wos)),
+            journal.ei ? m('yes') : m('no'),
           ].join(','))
         }
         const blob = new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' })
@@ -1715,6 +1780,26 @@ window.__ModuleLoader__.load({
             ),
           ),
           h('div', { className: 'cjf-group' },
+            h('span', { className: 'cjf-label' }, m('ei')),
+            h('div', { className: 'cjf-chips' },
+              [['any', m('any')], ['yes', m('yes')], ['no', m('no')]].map((entry) => h(Chip, {
+                key: 'ei' + entry[0],
+                on: filters.ei === entry[0],
+                onClick: () => setAny('ei', entry[0]),
+              }, entry[1])),
+              h(Chip, {
+                key: 'ei-yesNoSci',
+                on: filters.ei === 'yesNoSci',
+                onClick: () => setAny('ei', 'yesNoSci'),
+                title: m('eiNoSciHint', { n: data === null ? 0 : data.eiNoSciCount }),
+              }, m('eiNoSci'), data === null ? null : h('span', {
+                className: 'cjf-chipcount',
+              }, number(data.eiNoSciCount))),
+              data === null ? null : h('span', { className: 'cjf-muted' },
+                m('eiCount', { n: number(data.eiCount) })),
+            ),
+          ),
+          h('div', { className: 'cjf-group' },
             h('span', { className: 'cjf-label' }, m('impact')),
             h('div', { className: 'cjf-chips cjf-ifbox' },
               h('input', {
@@ -1875,6 +1960,7 @@ window.__ModuleLoader__.load({
       return value
     }
 
+    // Web of Science indexes only; EI is tracked separately by the EI filter.
     const WOS_KEYS = [
       ['SCIE', 1], ['SSCI', 2], ['ESCI', 4], ['AHCI', 8],
     ]

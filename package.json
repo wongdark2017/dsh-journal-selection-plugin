@@ -1,9 +1,9 @@
 {
   "name": "@local/cas-journal-filter",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
-  "description": "DSH journal selection plugin: a floating panel over 21,772 CAS 2025 journal records, filtered by major and minor category, publisher, 2024 JCR impact factor, quartile, 2023→2025 change, Top, open access, WoS index, and name keywords, with CSV export.",
+  "description": "DSH journal selection plugin: a floating panel over 21,772 CAS 2025 journal records, filtered by major/minor category, publisher, EI (Compendex), 2024 JCR impact factor, quartile, 2023→2025 change, Top, open access, WoS index, and name keywords, with CSV export.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -17,7 +17,8 @@
     "data",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "tools"
   ],
   "dsh": {
     "bundle": {
@@ -38,7 +39,10 @@
     "journal",
     "cas-partition",
     "impact-factor",
-    "jcr"
+    "jcr",
+    "ei",
+    "compendex",
+    "engineering-index"
   ],
   "license": "MIT",
   "repository": {

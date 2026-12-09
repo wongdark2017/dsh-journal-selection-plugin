@@ -56,6 +56,14 @@ for (const j of data.journals) {
 assert.equal(coded, 21772, 'decoded category count')
 assert.equal(withIf, 20872, 'decoded impact count')
 assert.deepEqual(data.wosCounts, [9426, 3525, 8217, 1742], 'WoS index counts')
+// EI (Compendex) is a separate boolean column, not a WoS index.
+assert.equal(data.eiCount, 3551, 'EI-indexed titles')
+let eiRows = 0
+for (const j of data.journals) {
+  assert.equal(typeof j.ei, 'boolean', 'ei is a boolean: ' + j.name)
+  if (j.ei) eiRows += 1
+}
+assert.equal(eiRows, data.eiCount, 'EI count matches the decoded column')
 for (const j of data.journals) {
   assert.ok(j.wosBits >= 0 && j.wosBits <= 15, 'wos bits in range: ' + j.name)
 }
@@ -92,6 +100,10 @@ const cases = [
   ['IF<2', { ifMin: null, ifMax: 2 }],
   ['5分以上 非OA', { ifMin: 5, oa: 'no' }],
   ['SCIE 材料 Q1', { wos: [1], q: [1], topics: ['Materials Science'] }],
+  ['EI 2区以上', { ei: 'yes', q: [1, 2], ignored: [] }],
+  ['EI收录 材料', { ei: 'yes', topics: ['Materials Science'] }],
+  ['非EI 工程', { ei: 'no', topics: ['Engineering and Technology'] }],
+  ['compendex', { ei: 'yes' }],
   ['sci 2区', { wos: [1], q: [2] }],
   ['ESCI 非OA', { wos: [4], oa: 'no' }],
   ['小类:法学', { minorWords: ['法学'] }],
@@ -193,6 +205,20 @@ for (const j of data.journals) {
 const lawIndex = data.minorNames.findIndex((n) => n.zh === '法学')
 assert.ok(lawIndex >= 0, '法学 minor exists')
 const emptyFilter = { topic: [], minor: [], q: [], trend: [], top: 'any', oa: 'any', ifMin: '', ifMax: '', wos: [], kw: '', sort: 'if' }
+// EI filtering is a plain boolean, independent of the WoS chips.
+const eiOnly = filterRows(data.journals, { ...emptyFilter, ei: 'yes' })
+assert.equal(eiOnly.length, data.eiCount, 'EI rows')
+assert.ok(eiOnly.every((j) => j.ei), 'only EI-indexed rows')
+const nonEi = filterRows(data.journals, { ...emptyFilter, ei: 'no' })
+assert.equal(nonEi.length, data.count - data.eiCount, 'non-EI rows')
+assert.ok(nonEi.every((j) => !j.ei), 'only non-EI rows')
+const eiQ1 = filterRows(data.journals, { ...emptyFilter, ei: 'yes', q: [1] })
+assert.ok(eiQ1.length > 0 && eiQ1.every((j) => j.ei && j.q25 === 1), 'EI Q1 rows: ' + eiQ1.length)
+// a payload/state without the field must not filter anything out
+assert.equal(filterRows(data.journals, { ...emptyFilter, ei: undefined }).length, data.count, 'absent EI means any')
+const eiEnergy = filterRows(data.journals, { ...emptyFilter, ei: 'yes', kw: 'energy' })
+assert.ok(eiEnergy.length > 0 && eiEnergy.every((j) => j.ei && j.name.toLowerCase().includes('energy')), 'EI + keyword')
+
 const lawRows = filterRows(data.journals, { ...emptyFilter, minor: [lawIndex] })
 assert.equal(lawRows.length, 427, '法学 minor size')
 assert.equal(lawRows.filter((j) => j.q25 === 1).length, 9, '法学 Q1 count')
@@ -253,6 +279,38 @@ assert.ok(publisherHits('acs').indexOf('American Chemical Society') >= 0, 'acs f
 assert.ok(publisherHits('ieee').length >= 5, 'ieee finds the IEEE societies')
 assert.equal(publisherHits('elsevier').length, 1, 'elsevier')
 
+// EI spot checks: engineering journals are indexed, Nature is not (Compendex
+// covers engineering, not the general-science weeklies).
+for (const name of ['Journal of Cleaner Production', 'Energy', 'ADVANCED MATERIALS',
+  'Construction and Building Materials', 'IEEE TRANSACTIONS ON PATTERN ANALYSIS AND MACHINE INTELLIGENCE']) {
+  const row = data.journals.find((j) => j.name === name)
+  assert.ok(row && row.ei, 'expected EI: ' + name)
+}
+for (const name of ['NATURE', 'Nature Communications']) {
+  const row = data.journals.find((j) => j.name === name)
+  assert.ok(row && row.ei === false, 'expected no EI: ' + name)
+}
+
+// EI (Compendex) and the compound "EI but not SCI"
+assert.equal(data.withEI, 3551, 'EI journals')
+assert.equal(data.eiCount, 3551, 'EI count exposed to the client')
+assert.equal(data.eiNoSciCount, 755, 'EI journals without SCIE')
+const eiBase = { topic: [], minor: [], pub: [], q: [], trend: [], top: 'any', oa: 'any',
+  ifMin: '', ifMax: '', wos: [], ei: 'any', kw: '', sort: 'q' }
+assert.equal(filterRows(data.journals, eiBase).length, 21772, 'EI any keeps everything')
+assert.equal(data.eiNoSciCount, 755, 'EI journals without SCIE')
+const compoundOnly = filterRows(data.journals, { ...eiBase, ei: 'yesNoSci' })
+assert.equal(compoundOnly.length, 755, 'EI but not SCIE')
+assert.ok(compoundOnly.every((j) => j.ei && (j.wosBits & 1) === 0), 'compound needs EI and no SCIE')
+const eiCompound = api.__internal.parsePrompt('EI 非SCI')
+assert.equal(eiCompound.ei, 'yesNoSci', 'prompt: EI 非SCI')
+assert.equal(eiCompound.touched.ei, true)
+assert.equal(api.__internal.parsePrompt('非SCI的EI').ei, 'yesNoSci', 'prompt: 非SCI的EI')
+assert.equal(api.__internal.parsePrompt('EI但非SCIE').ei, 'yesNoSci', 'prompt: EI但非SCIE')
+assert.equal(api.__internal.parsePrompt('EI').ei, 'yes', 'prompt: plain EI')
+assert.equal(api.__internal.parsePrompt('非EI').ei, 'no', 'prompt: 非EI')
+assert.equal(api.__internal.parsePrompt('EI 非SCI').wos.length, 0, 'compound does not select SCIE')
+
 // the case the user reported: a comprehensive journal must sit in 综合性期刊
 const sciRep = data.journals.find((j) => j.name === 'Scientific Reports')
 assert.ok(sciRep, 'Scientific Reports present')
@@ -270,12 +328,12 @@ for (const name of ['Scientific Reports', 'PLoS One', 'Nature', 'Science', 'PNAS
 // touched flags drive the merge semantics of the panel
 const touched = parsePrompt('升级')
 assert.deepEqual(touched.touched,
-  { q: false, trend: true, top: false, oa: false, kw: false, topic: false, if: false, wos: false,
-    minor: false, pub: false },
+  { q: false, trend: true, top: false, oa: false, ei: false, kw: false, topic: false, if: false,
+    wos: false, minor: false, pub: false },
   'touched flags')
-const touchedAll = parsePrompt('2区以上 非OA top graphene 新增 材料 IF>5 SCIE 小类:法学 出版社:Wiley')
+const touchedAll = parsePrompt('2区以上 非OA top graphene 新增 材料 IF>5 SCIE EI 小类:法学 出版社:Wiley')
 assert.deepEqual(touchedAll.touched,
-  { q: true, trend: true, top: true, oa: true, kw: true, topic: true, if: true, wos: true,
+  { q: true, trend: true, top: true, oa: true, ei: true, kw: true, topic: true, if: true, wos: true,
     minor: true, pub: true },
   'all touched')
 const touchedWos = parsePrompt('SCIE')
