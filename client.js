@@ -185,6 +185,8 @@ window.__ModuleLoader__.load({
       'ifMinAria': '影响因子下限',
       'ifMaxAria': '影响因子上限',
       'ifHint': '2024 JCR，空着表示不限',
+      'nonQ4': '非4区',
+      'nonQ4Hint': '只看 2025 分区 1–3 区（排除 4 区）',
       'quartile': '2025 分区',
       'trend': '对比 2023',
       'top': 'Top 期刊',
@@ -272,6 +274,8 @@ window.__ModuleLoader__.load({
       'ifMinAria': 'Minimum impact factor',
       'ifMaxAria': 'Maximum impact factor',
       'ifHint': '2024 JCR; empty means no bound',
+      'nonQ4': 'Not Q4',
+      'nonQ4Hint': 'Only 2025 quartiles 1-3 (excludes Q4)',
       'quartile': '2025 quartile',
       'trend': 'vs 2023',
       'top': 'Top journal',
@@ -583,8 +587,8 @@ window.__ModuleLoader__.load({
         return ' '
       })
 
-      // 不要1区 / 不是二区 → the complement of the named quartiles
-      s = s.replace(/(?:不要|不是|排除|不含|去掉|别)\s*([1-4]|一|二|三|四)\s*区/g, (all, a) => {
+      // 不要1区 / 不是二区 / 非4区 / 不在四区 → the complement of the named quartiles
+      s = s.replace(/(?:不要|不是|排除|不含|去掉|别|不在|非)\s*([1-4]|一|二|三|四)\s*区/g, (all, a) => {
         excludedQ.push(CN_DIGIT[a] || Number(a))
         return ' '
       })
@@ -1733,6 +1737,13 @@ window.__ModuleLoader__.load({
                 onClick: () => toggleQ(value),
                 title: m('qLabel', { n: value }),
               }, m('qLabel', { n: value }))),
+              h('span', { className: 'cjf-divider' }),
+              h(Chip, {
+                key: 'q-not4',
+                on: isNonQ4(filters.q),
+                onClick: () => toggleNonQ4(setFilters, setNotice),
+                title: m('nonQ4Hint'),
+              }, m('nonQ4')),
             ),
           ),
           h('div', { className: 'cjf-group' },
@@ -1937,6 +1948,16 @@ window.__ModuleLoader__.load({
         event.preventDefault()
         first.focus()
       }
+    }
+
+    // "非4区" is a shortcut for quartiles 1-3; it toggles that exact set.
+    function isNonQ4(q) {
+      return q.length === 3 && q.indexOf(1) >= 0 && q.indexOf(2) >= 0 && q.indexOf(3) >= 0
+    }
+
+    function toggleNonQ4(setFilters, setNotice) {
+      setNotice(null)
+      setFilters((current) => ({ ...current, q: isNonQ4(current.q) ? [] : [1, 2, 3] }))
     }
 
     function toggle(list, value) {

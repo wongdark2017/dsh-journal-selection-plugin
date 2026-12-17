@@ -311,6 +311,16 @@ assert.equal(api.__internal.parsePrompt('EI').ei, 'yes', 'prompt: plain EI')
 assert.equal(api.__internal.parsePrompt('非EI').ei, 'no', 'prompt: 非EI')
 assert.equal(api.__internal.parsePrompt('EI 非SCI').wos.length, 0, 'compound does not select SCIE')
 
+// non-Q4 quick filter: quartiles 1-3 only, and the prompt phrases
+const nonQ4 = filterRows(data.journals, { ...emptyFilter, q: [1, 2, 3] })
+assert.equal(nonQ4.length, 8878, 'non-Q4 row count')
+assert.ok(nonQ4.every((j) => j.q25 !== 4), 'non-Q4 excludes Q4')
+assert.equal(filterRows(data.journals, { ...emptyFilter, q: [1, 2, 3, 4] }).length, 21772, 'all quartiles keep all rows')
+for (const text of ['非4区', '不在四区', '非四区', '不是4区']) {
+  assert.deepEqual(parsePrompt(text).q, [1, 2, 3], 'prompt ' + text)
+}
+assert.deepEqual(parsePrompt('不要1区').q, [2, 3, 4], 'other negations unchanged')
+
 // the case the user reported: a comprehensive journal must sit in 综合性期刊
 const sciRep = data.journals.find((j) => j.name === 'Scientific Reports')
 assert.ok(sciRep, 'Scientific Reports present')
