@@ -22,21 +22,24 @@ assert.equal(typeof api.apply, 'function', 'apply exported')
 // ---- decode against the shipped payload -------------------------------------
 const raw = JSON.parse(readFileSync(pluginPath.replace(/client\.js$/, 'data/journals.json'), 'utf8'))
 const data = decode(raw)
-assert.equal(data.count, 21772, 'decoded count')
-const byTrend = { up: 0, down: 0, same: 0, new: 0 }
+assert.equal(data.count, 22701, 'decoded count')
+const byTrend = { up: 0, down: 0, same: 0, new: 0, unlisted: 0 }
 for (const j of data.journals) {
-  assert.ok(j.q25 >= 1 && j.q25 <= 4, 'q25 in range: ' + j.name)
+  assert.ok(j.q25 >= 0 && j.q25 <= 4, 'q25 in range: ' + j.name)
+  if (j.q25 === 0) {
+    assert.equal(j.trend, 'unlisted', 'no-2025 row is unlisted: ' + j.name)
+  }
   assert.ok(j.q23 >= 0 && j.q23 <= 4, 'q23 in range: ' + j.name)
   assert.equal(typeof j.top, 'boolean')
   assert.equal(typeof j.oa, 'boolean')
   byTrend[j.trend] += 1
 }
-assert.deepEqual(byTrend, { up: 1423, down: 1623, same: 10573, new: 8153 }, 'trend distribution')
+assert.deepEqual(byTrend, { up: 1423, down: 1623, same: 10573, new: 8153, unlisted: 929 }, 'trend distribution')
 // categories + impact factors
 assert.equal(data.fields.length, 21, 'category table size')
 assert.equal(data.matched, 21772, 'matched journals')
 assert.equal(data.withIf, 20872, 'journals with an impact factor')
-assert.equal(data.fieldCounts.reduce((a, b) => a + b, 0) + data.topicUnmatched, 21772, 'field counts cover every row')
+assert.equal(data.fieldCounts.reduce((a, b) => a + b, 0) + data.topicUnmatched, 22701, 'field counts cover every row')
 let coded = 0
 let withIf = 0
 for (const j of data.journals) {
@@ -57,7 +60,7 @@ assert.equal(coded, 21772, 'decoded category count')
 assert.equal(withIf, 20872, 'decoded impact count')
 assert.deepEqual(data.wosCounts, [9426, 3525, 8217, 1742], 'WoS index counts')
 // EI (Compendex) is a separate boolean column, not a WoS index.
-assert.equal(data.eiCount, 3551, 'EI-indexed titles')
+assert.equal(data.eiCount, 4480, 'EI-indexed titles')
 let eiRows = 0
 for (const j of data.journals) {
   assert.equal(typeof j.ei, 'boolean', 'ei is a boolean: ' + j.name)
@@ -101,6 +104,8 @@ const cases = [
   ['5分以上 非OA', { ifMin: 5, oa: 'no' }],
   ['SCIE 材料 Q1', { wos: [1], q: [1], topics: ['Materials Science'] }],
   ['EI 2区以上', { ei: 'yes', q: [1, 2], ignored: [] }],
+  ['不在2025分区', { q: [0] }],
+  ['未进2025分区表', { q: [0] }],
   ['EI收录 材料', { ei: 'yes', topics: ['Materials Science'] }],
   ['非EI 工程', { ei: 'no', topics: ['Engineering and Technology'] }],
   ['compendex', { ei: 'yes' }],
@@ -133,7 +138,7 @@ assert.ok(energyUp.every((j) => j.trend === 'up' && j.name.toLowerCase().include
 const noReview = filterRows(data.journals, { q: [], trend: [], top: 'any', oa: 'any', kw: 'energy -review', sort: 'q' })
 assert.ok(noReview.every((j) => j.name.toLowerCase().includes('energy') && !j.name.toLowerCase().includes('review')), 'exclusion filter')
 const all = filterRows(data.journals, { q: [], trend: [], top: 'any', oa: 'any', kw: '', sort: 'q' })
-assert.equal(all.length, 21772, 'empty filters keep every row')
+assert.equal(all.length, 22701, 'empty filters keep every row')
 assert.equal(all[0].q25, 1, 'quartile sort starts at Q1')
 // topic filtering
 const msIndex = data.fields.findIndex((f) => f.en === 'Materials Science')
@@ -161,7 +166,7 @@ for (let i = 1; i < high.length; i += 1) {
 }
 // ascending: monotonic upward, and journals without an IF stay at the bottom
 const lowFirst = filterRows(data.journals, { topic: [], q: [], trend: [], top: 'any', oa: 'any', ifMin: '', ifMax: '', kw: '', sort: 'if-asc' })
-assert.equal(lowFirst.length, 21772, 'ascending keeps every row')
+assert.equal(lowFirst.length, 22701, 'ascending keeps every row')
 const firstNull = lowFirst.findIndex((j) => j.impact === null)
 assert.ok(firstNull > 0, 'journals with an IF come first')
 assert.equal(lowFirst[firstNull - 1].impact !== null, true, 'last valued row before the null block')
@@ -196,7 +201,7 @@ for (const entry of api.__internal.nameWords) {
 // minor categories (小类)
 assert.equal(data.minorNames.length, 254, 'minor table size')
 for (const j of data.journals) {
-  assert.ok(j.minors.length >= 1, 'journal without a minor category: ' + j.name)
+  assert.ok(j.q25 === 0 ? j.minors.length === 0 : j.minors.length >= 1, 'minor category presence matches CAS membership: ' + j.name)
   for (const m of j.minors) {
     assert.ok(m >= 0 && m < data.minorNames.length, 'minor index in range: ' + j.name)
     assert.ok(typeof data.minorNames[m].zh === 'string' && data.minorNames[m].zh !== '', 'minor has zh name')
@@ -238,8 +243,8 @@ for (const m of governance.minors) {
 }
 
 // publishers
-assert.equal(data.publishers.length, 3158, 'publisher table size')
-assert.equal(data.withPublisher, 19465, 'journals with a publisher')
+assert.equal(data.publishers.length, 3506, 'publisher table size')
+assert.equal(data.withPublisher, 20271, 'journals with a publisher')
 for (const j of data.journals) {
   assert.ok(j.pub === -1 || (j.pub >= 0 && j.pub < data.publishers.length), 'publisher index in range: ' + j.name)
 }
@@ -277,7 +282,9 @@ assert.deepEqual(publisherHits('lww'), ['Lippincott Williams & Wilkins'], 'lww')
 assert.deepEqual(publisherHits('t&f'), ['Taylor & Francis'], 't&f')
 assert.ok(publisherHits('acs').indexOf('American Chemical Society') >= 0, 'acs finds ACS')
 assert.ok(publisherHits('ieee').length >= 5, 'ieee finds the IEEE societies')
-assert.equal(publisherHits('elsevier').length, 1, 'elsevier')
+const elsevierHits = publisherHits('elsevier')
+assert.ok(elsevierHits.includes('Elsevier BV'), 'elsevier finds Elsevier BV')
+assert.ok(elsevierHits.every((name) => /^elsevier/i.test(name)), 'elsevier hits only Elsevier imprints')
 
 // EI spot checks: engineering journals are indexed, Nature is not (Compendex
 // covers engineering, not the general-science weeklies).
@@ -292,12 +299,14 @@ for (const name of ['NATURE', 'Nature Communications']) {
 }
 
 // EI (Compendex) and the compound "EI but not SCI"
-assert.equal(data.withEI, 3551, 'EI journals')
-assert.equal(data.eiCount, 3551, 'EI count exposed to the client')
+assert.equal(data.withEI, 4480, 'EI journals')
+assert.equal(data.eiCount, 4480, 'EI count exposed to the client')
 assert.equal(data.eiNoSciCount, 755, 'EI journals without SCIE')
 const eiBase = { topic: [], minor: [], pub: [], q: [], trend: [], top: 'any', oa: 'any',
   ifMin: '', ifMax: '', wos: [], ei: 'any', kw: '', sort: 'q' }
-assert.equal(filterRows(data.journals, eiBase).length, 21772, 'EI any keeps everything')
+assert.equal(filterRows(data.journals, eiBase).length, 22701, 'EI any keeps everything')
+assert.equal(filterRows(data.journals, { ...eiBase, q: [0] }).length, 929, 'not in 2025 table')
+assert.ok(filterRows(data.journals, { ...eiBase, q: [0] }).every((j) => j.q25 === 0 && j.trend === 'unlisted' && j.ei), 'unlisted rows are EI and outside the table')
 assert.equal(data.eiNoSciCount, 755, 'EI journals without SCIE')
 const compoundOnly = filterRows(data.journals, { ...eiBase, ei: 'yesNoSci' })
 assert.equal(compoundOnly.length, 755, 'EI but not SCIE')

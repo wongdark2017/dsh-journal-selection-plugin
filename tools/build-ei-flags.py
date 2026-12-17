@@ -124,7 +124,15 @@ def main():
 
     flags, report = [], []
     kinds = collections.Counter()
-    for name in names:
+    old_ei = payload.get('ei') or ''
+    q25 = payload.get('q25') or ''
+    for index, name in enumerate(names):
+        # Rows appended by add-ei-unlisted.py are not in the CAS source; keep
+        # their EI flag instead of clearing it.
+        if index < len(q25) and q25[index] == '0' and index < len(old_ei) and old_ei[index] == '1':
+            flags.append('1')
+            kinds['kept'] += 1
+            continue
         record = source.get(norm(name))
         hit, kind, label = False, '', ''
         if record is not None:

@@ -185,6 +185,9 @@ window.__ModuleLoader__.load({
       'ifMinAria': '影响因子下限',
       'ifMaxAria': '影响因子上限',
       'ifHint': '2024 JCR，空着表示不限',
+      'qUnlisted': '不在2025分区',
+      'qUnlistedHint': '2025 分区表里没有收录的期刊（{n} 本，来自 EI 名单）',
+      'trendUnlisted': '—',
       'quartile': '2025 分区',
       'trend': '对比 2023',
       'top': 'Top 期刊',
@@ -272,6 +275,9 @@ window.__ModuleLoader__.load({
       'ifMinAria': 'Minimum impact factor',
       'ifMaxAria': 'Maximum impact factor',
       'ifHint': '2024 JCR; empty means no bound',
+      'qUnlisted': 'Not in 2025 table',
+      'qUnlistedHint': 'Journals absent from the 2025 partition table ({n} from the EI list)',
+      'trendUnlisted': '—',
       'quartile': '2025 quartile',
       'trend': 'vs 2023',
       'top': 'Top journal',
@@ -423,7 +429,7 @@ window.__ModuleLoader__.load({
         const ei = eiCodes.charAt(i) === '1'
         if (ei) {
           eiCount += 1
-          if ((wosBits & 1) === 0) {
+          if (a !== 0 && (wosBits & 1) === 0) {
             eiNoSciCount += 1
           }
         }
@@ -438,7 +444,9 @@ window.__ModuleLoader__.load({
           topicUnmatched[0] += 1
         }
         let trend = 'same'
-        if (b === 0) {
+        if (a === 0) {
+          trend = 'unlisted'
+        } else if (b === 0) {
           trend = 'new'
         } else if (a < b) {
           trend = 'up'
@@ -466,6 +474,7 @@ window.__ModuleLoader__.load({
         wosCounts: wosCounts,
         eiCount: eiCount,
         eiNoSciCount: eiNoSciCount,
+        unlisted: Number(raw.unlisted || 0),
         fieldCounts: fieldCounts,
         topicUnmatched: topicUnmatched[0],
         withIf: Number(raw.withIf || 0),
@@ -582,6 +591,16 @@ window.__ModuleLoader__.load({
         }
         return ' '
       })
+
+      // 不在2025分区 / 2025未收录 → the journals missing from the 2025 table
+      let unlistedPrompt = false
+      s = s.replace(/(?:不在|未进|没进|未进入|没有进|未收录于?|没被收录于?|未列入|不在表内|未在)\s*2025\s*年?\s*(?:中科院)?\s*分区(?:表)?/g,
+        (all) => { unlistedPrompt = true; return ' ' })
+      s = s.replace(/2025\s*年?\s*(?:中科院)?\s*分区(?:表)?\s*(?:未收录|未进|没进|没有|外)/g,
+        (all) => { unlistedPrompt = true; return ' ' })
+      if (unlistedPrompt) {
+        out.q.push(0)
+      }
 
       // 不要1区 / 不是二区 → the complement of the named quartiles
       s = s.replace(/(?:不要|不是|排除|不含|去掉|别)\s*([1-4]|一|二|三|四)\s*区/g, (all, a) => {
@@ -923,7 +942,7 @@ window.__ModuleLoader__.load({
       if (eiState === 'no' && journal.ei) {
         return false
       }
-      if (eiState === 'yesNoSci' && (!journal.ei || (journal.wosBits & 1) !== 0)) {
+      if (eiState === 'yesNoSci' && (!journal.ei || journal.q25 === 0 || (journal.wosBits & 1) !== 0)) {
         return false
       }
       const ifMin = paramNumber(filters.ifMin)
@@ -967,7 +986,8 @@ window.__ModuleLoader__.load({
       return true
     }
 
-    const TREND_RANK = { up: 0, same: 1, new: 2, down: 3 }
+    const TREND_RANK = { up: 0, same: 1, new: 2, down: 3, unlisted: 4 }
+    const qRank = (n) => (n === 0 ? 9 : n)
 
     function sortRows(rows, sort) {
       if (sort === 'name') {
@@ -1011,7 +1031,7 @@ window.__ModuleLoader__.load({
       }
       return rows.sort((a, b) => {
         if (a.q25 !== b.q25) {
-          return a.q25 - b.q25
+          return qRank(a.q25) - qRank(b.q25)
         }
         const ra = TREND_RANK[a.trend]
         const rb = TREND_RANK[b.trend]
@@ -1092,6 +1112,9 @@ window.__ModuleLoader__.load({
     }
 
     function QuartilePill(props) {
+      if (props.n === 0) {
+        return h('span', { className: 'cjf-q none', title: m('qUnlisted') }, '—')
+      }
       return h('span', { className: 'cjf-q' + (props.n === 1 ? ' q1' : '') }, 'Q' + props.n)
     }
 
@@ -1100,7 +1123,9 @@ window.__ModuleLoader__.load({
     function TrendCell(props) {
       const journal = props.journal
       let text
-      if (journal.trend === 'new') {
+      if (journal.trend === 'unlisted') {
+        text = '—'
+      } else if (journal.trend === 'new') {
         text = m('trendNew')
       } else if (journal.trend === 'same') {
         text = m('trendSame')
@@ -1137,7 +1162,7 @@ window.__ModuleLoader__.load({
       const parts = []
       parts.push(journal.f >= 0 && fields[journal.f]
         ? (english ? fields[journal.f].en : fields[journal.f].zh)
-        : m('topicUnknown'))
+        : (journal.q25 === 0 ? m('qUnlisted') : m('topicUnknown')))
       const minors = journal.minors || []
       if (minors.length > 0 && minorNames[minors[0]]) {
         parts.push(minorNames[minors[0]].zh + (minors.length > 1 ? ' +' + (minors.length - 1) : ''))
@@ -1733,6 +1758,15 @@ window.__ModuleLoader__.load({
                 onClick: () => toggleQ(value),
                 title: m('qLabel', { n: value }),
               }, m('qLabel', { n: value }))),
+              h('span', { className: 'cjf-divider' }),
+              h(Chip, {
+                key: 'q-unlisted',
+                on: filters.q.indexOf(0) >= 0,
+                onClick: () => toggleQ(0),
+                title: m('qUnlistedHint', { n: data === null ? '' : number(data.unlisted) }),
+              }, m('qUnlisted'), data === null ? null : h('span', {
+                className: 'cjf-chipcount',
+              }, number(data.unlisted))),
             ),
           ),
           h('div', { className: 'cjf-group' },

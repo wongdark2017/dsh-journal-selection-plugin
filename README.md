@@ -20,7 +20,8 @@
   - EI：`EI`、`EI收录`、`compendex`、`非EI`、`不是EI`
   - 刊名：`刊名含 energy`、`排除 review`、`-review`
 - **大类 + 小类两级选择**：21 个大类；选中大类后，小类列表自动收窄到该大类下的 254 个中相关的那部分，**小类可用搜索框直接找**（输入「法学」「能源与燃料」「law」），可多选。
-- **EI 收录**：Compendex 3,551 本；「非SCI」一键筛出其中未被 SCIE 收录的 **755 本**（EI 但不占 SCI 名额），也可单独看全部 EI。
+- **不在2025分区**：分区行末尾的标签，筛出 EI 名单里 2025 分区表没有收录的 **929 本**（无分区/IF/大类/WoS，EI=是）；要求框写 `不在2025分区`。
+- **EI 收录**：Compendex 4,480 本（含 929 本不在分区表的）；「非SCI」一键筛出其中未被 SCIE 收录的 **755 本**（仅限分区表内）（EI 但不占 SCI 名额），也可单独看全部 EI。
 - **出版社**：3,158 家（Elsevier 2,303 本、Taylor & Francis 1,732、Springer 1,588、Wiley 1,429、SAGE 899…），可搜索、可多选，候选按当前大类/小类范围内的数量排序；每行第二行右侧显示出版社，CSV 也有该列。
   搜索认缩写与别名：`mdpi` → Multidisciplinary Digital Publishing Institute、`plos`、`bmc`、`oup`、`rsc`、`lww`、`t&f`、`acs`、`ieee` 等都能直接命中（缩写按整词匹配，`oup` 不会误中 `group`）。
 - **也可以纯手点**：大类、小类、分区、升降、Top、OA、IF 区间、WoS 索引、EI 收录各一行标签/输入框。
@@ -44,7 +45,7 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 | 内容 | 来源 | 覆盖 |
 |---|---|---|
 | 2025 分区、2023 分区、Top、Open Access | 2025 中科院分区表（用户提供的 `2025中科院分区表完整版附2023vs2025对比版.xlsx`） | 21,772 / 21,772 |
-| **EI（Compendex）** | Elsevier 公布的 Compendex Source List，2024-11-01 版，按 ISSN 匹配（标题兜底），剔除 DISCONTINUED | 3,551 / 21,772；其中未被 SCIE 收录 755 |
+| **EI（Compendex）** | Elsevier 公布的 Compendex Source List，2024-11-01 版，按 ISSN 匹配（标题兜底），剔除 DISCONTINUED | 4,480 / 22,701（含 929 本分区表未收录）；分区表内未被 SCIE 收录 755 |
 | **出版社** | OpenAlex `host_organization_name`，按 ISSN 匹配 | 19,465 / 21,772（89.4%），3,158 家 |
 | 中科院大类、**小类**、WoS 索引、2024 JCR 影响因子 | 公开流通的 2025 分区表合并数据（`FQBJCR2025-UTF8.csv` + ShowJCR 的 `JCR2024-UTF8.csv`） | 大类 21,772；小类 21,772（254 个，最多 6 个/本）；IF 20,872（95.9%） |
 | **EI 收录** | Elsevier `COMPENDEX_Source-list-082026.xlsx`：`SERIALS` 表的 Journal / Trade Journal（4,792 条）+ `CHINESE JRS on SERIALS LIST`（384 条，含 2026 年收录状态） | 3,391 / 21,772（15.6%） |
@@ -106,6 +107,15 @@ python3 tools/build-ei-flags.py --xlsx Compendex_Source_List.xlsx \
 ```
 
 `tools/ei-matches.csv` 是逐条匹配结果（CAS 刊名、Compendex 刊名、匹配方式），可用于复核。
+
+EI 名单里没被 2025 分区表收录的期刊（929 本）由 `tools/add-ei-unlisted.py` 追加（在跑完上面的 EI 标记之后）：
+
+```bash
+python3 tools/add-ei-unlisted.py --xlsx Compendex_Source_List.xlsx \
+    --source cas-source.json.gz --data data/journals.json
+```
+
+这些行 2025/2023 分区为 `0`（显示「—」），没有 IF / 大类 / 小类 / WoS，EI 标为是，出版社取自 Compendex 表。
 
 ## 开发
 
