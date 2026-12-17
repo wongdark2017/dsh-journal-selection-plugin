@@ -22,7 +22,8 @@
 - **大类 + 小类两级选择**：21 个大类；选中大类后，小类列表自动收窄到该大类下的 254 个中相关的那部分，**小类可用搜索框直接找**（输入「法学」「能源与燃料」「law」），可多选。
 - **不在2025分区**：分区行末尾的标签，筛出 EI 名单里 2025 分区表没有收录的 **929 本**（无分区/IF/大类/WoS，EI=是）；要求框写 `不在2025分区`。
 - **EI 收录**：Compendex 4,480 本（含 929 本不在分区表的）；「非SCI」一键筛出其中未被 SCIE 收录的 **755 本**（仅限分区表内）（EI 但不占 SCI 名额），也可单独看全部 EI。
-- **出版社**：3,158 家（Elsevier 2,303 本、Taylor & Francis 1,732、Springer 1,588、Wiley 1,429、SAGE 899…），可搜索、可多选，候选按当前大类/小类范围内的数量排序；每行第二行右侧显示出版社，CSV 也有该列。
+- **出版社**：3,506 家（Elsevier 2,303 本、Taylor & Francis 1,732、Springer 1,588、Wiley 1,429、SAGE 899…），可搜索、可多选，候选按当前大类/小类范围内的数量排序；每行第二行右侧显示出版社，CSV 也有该列。
+- **出版社国家**：新增一行，印度（31 家出版社，178 本）与泰国（8 家，15 本）一键筛选；也可直接在出版社搜索框输入「印度」「泰国」「india」「thailand」。国家数据来自 OpenAlex publishers 的 country_codes。
   搜索认缩写与别名：`mdpi` → Multidisciplinary Digital Publishing Institute、`plos`、`bmc`、`oup`、`rsc`、`lww`、`t&f`、`acs`、`ieee` 等都能直接命中（缩写按整词匹配，`oup` 不会误中 `group`）。
 - **也可以纯手点**：大类、小类、分区、升降、Top、OA、IF 区间、WoS 索引、EI 收录各一行标签/输入框。
 - **排序**：分区优先 / 影响因子 高→低 / 影响因子 低→高 / 刊名 / 变化幅度；点表头「影响因子」也能切换升降序。
@@ -46,7 +47,8 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 |---|---|---|
 | 2025 分区、2023 分区、Top、Open Access | 2025 中科院分区表（用户提供的 `2025中科院分区表完整版附2023vs2025对比版.xlsx`） | 21,772 / 21,772 |
 | **EI（Compendex）** | Elsevier 公布的 Compendex Source List，2024-11-01 版，按 ISSN 匹配（标题兜底），剔除 DISCONTINUED | 4,480 / 22,701（含 929 本分区表未收录）；分区表内未被 SCIE 收录 755 |
-| **出版社** | OpenAlex `host_organization_name`，按 ISSN 匹配 | 19,465 / 21,772（89.4%），3,158 家 |
+| **出版社** | OpenAlex `host_organization_name`，按 ISSN 匹配 | 20,271 / 22,701（含分区表外 929 本），3,506 家 |
+| **出版社国家** | OpenAlex publishers `country_codes`（仅取 IN/TH） | 印度 31 家 / 178 本；泰国 8 家 / 15 本 |
 | 中科院大类、**小类**、WoS 索引、2024 JCR 影响因子 | 公开流通的 2025 分区表合并数据（`FQBJCR2025-UTF8.csv` + ShowJCR 的 `JCR2024-UTF8.csv`） | 大类 21,772；小类 21,772（254 个，最多 6 个/本）；IF 20,872（95.9%） |
 | **EI 收录** | Elsevier `COMPENDEX_Source-list-082026.xlsx`：`SERIALS` 表的 Journal / Trade Journal（4,792 条）+ `CHINESE JRS on SERIALS LIST`（384 条，含 2026 年收录状态） | 3,391 / 21,772（15.6%） |
 
@@ -92,6 +94,8 @@ git clone git@github.com:wongdark2017/dsh-journal-selection-plugin.git
 | `小类:法学 2区以上` | 法学小类里 Q1–Q2 的 45 本 |
 | `材料 IF>10 SCIE` | 材料科学大类、IF ≥ 10、被 SCIE 收录 |
 | `出版社:Elsevier 小类:法学` | Elsevier 出版的法学小类期刊（4 本） |
+| `印度` / `出版社国家:印度` | 印度出版社的 178 本期刊 |
+| `泰国` / `出版社国家:泰国` | 泰国出版社的 15 本期刊 |
 | `EI 非SCI` | EI 收录但未被 SCIE 收录的 **755 本** |
 | `2区以上 非OA 升级 energy` | Q1–Q2、非 OA、2025 相比 2023 升级、刊名含 energy |
 | `EI 2区以上 非OA` | 同时被 EI 收录、Q1–Q2、非 OA 的刊 |

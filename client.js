@@ -159,11 +159,14 @@ window.__ModuleLoader__.load({
       'topic': '大类',
       'minor': '小类',
       'publisher': '出版社',
-      'pubSearch': '搜出版社：Elsevier / Wiley / MDPI',
+      'country': '出版社国家',
+      'countryHint': '{label} 的出版社（{n} 本）',
+      'pubSearch': '搜出版社：Elsevier / Wiley / MDPI / 印度 / 泰国',
       'pubHint': '按数量排序的前 20 个，可用搜索框找其它',
       'pubMore': '还有 {n} 个，用搜索框缩小',
       'pubClear': '清除出版社',
       'colPublisher': '出版社',
+      'colPubCountry': '出版社国家',
       'minorSearch': '搜小类：法学 / 能源与燃料 / law',
       'minorHint': '可先选大类缩小范围，或直接搜小类名',
       'minorMore': '还有 {n} 个，用搜索框缩小',
@@ -249,11 +252,14 @@ window.__ModuleLoader__.load({
       'topic': 'Major category',
       'minor': 'Minor category',
       'publisher': 'Publisher',
-      'pubSearch': 'Search a publisher: Elsevier, Wiley, MDPI …',
+      'country': 'Publisher country',
+      'countryHint': 'Publishers in {label} ({n} titles)',
+      'pubSearch': 'Search a publisher: Elsevier, Wiley, MDPI, India, Thailand …',
       'pubHint': 'Top 20 by count; search for the rest',
       'pubMore': '{n} more — narrow with the search box',
       'pubClear': 'Clear publisher',
       'colPublisher': 'Publisher',
+      'colPubCountry': 'Publisher country',
       'minorSearch': 'Search a minor category: law, energy & fuels …',
       'minorHint': 'Pick a major category first to narrow this list, or search a name',
       'minorMore': '{n} more — narrow with the search box',
@@ -387,6 +393,8 @@ window.__ModuleLoader__.load({
       const pubSearch = Array.isArray(raw.pubSearch) && raw.pubSearch.length === publishers.length
         ? raw.pubSearch
         : publishers.map((name) => String(name).toLowerCase())
+      const pubCountries = Array.isArray(raw.pubCountries) ? raw.pubCountries : []
+      const countryNames = Array.isArray(raw.countryNames) ? raw.countryNames : []
       const pubCodes = String(raw.pub || '')
       const wosCodes = String(raw.wos || '')
       // One character per journal: '1' when Compendex indexes it. Absent in a
@@ -399,6 +407,7 @@ window.__ModuleLoader__.load({
       const wosCounts = WOS_KEYS.map(() => 0)
       let eiCount = 0
       let eiNoSciCount = 0
+      const countryCounts = {}
       const journals = new Array(names.length)
       const fieldCounts = new Array(fields.length)
       const topicUnmatched = [0]
@@ -458,6 +467,10 @@ window.__ModuleLoader__.load({
           f: fieldIndex, impact: impact > 0 ? impact : null, wos: wosIndex, wosBits: wosBits,
           ei: ei,
           minors: minors, pub: pubIndex < publishers.length ? pubIndex : -1,
+          pubCountry: pubIndex < publishers.length ? (pubCountries[pubIndex] || '') : '',
+        }
+        if (journals[i].pubCountry) {
+          countryCounts[journals[i].pubCountry] = (countryCounts[journals[i].pubCountry] || 0) + 1
         }
       }
       return {
@@ -469,6 +482,9 @@ window.__ModuleLoader__.load({
         minorNames: minorNames,
         publishers: publishers,
         pubSearch: pubSearch,
+        pubCountries: pubCountries,
+        countryNames: countryNames,
+        countryCounts: countryCounts,
         wosNames: wosNames,
         wosMasks: wosMasks,
         wosCounts: wosCounts,
@@ -575,10 +591,10 @@ window.__ModuleLoader__.load({
     function parsePrompt(text) {
       const out = {
         q: [], trend: [], top: 'any', oa: 'any', ei: 'any', keywords: [], ignored: [], topics: [],
-        ifMin: null, ifMax: null, wos: [], minorWords: [], publisherWords: [],
+        ifMin: null, ifMax: null, wos: [], minorWords: [], publisherWords: [], countries: [],
         touched: {
           q: false, trend: false, top: false, oa: false, kw: false, topic: false, if: false,
-          wos: false, minor: false, pub: false, ei: false,
+          wos: false, minor: false, pub: false, ei: false, country: false,
         },
       }
       const excludedQ = []
@@ -740,6 +756,19 @@ window.__ModuleLoader__.load({
       s = s.replace(/(?:非|不是|不含|排除|没有|无)\s*(?:sci|scie)\s*(?:收录)?\s*的?\s*(?:ei|engineering index|compendex|工程索引)/gi,
         () => { compoundEI = true; return ' ' })
 
+      // Publisher country: 印度 / 泰国 / India / Thailand, optionally prefixed
+      // with 出版社国家: / 国家: / country:.
+      s = s.replace(/(?:出版社国家|出版商国家|国家|country)\s*[:：=]\s*/gi, ' ')
+      const COUNTRY_WORDS = [['印度|india|\\bin\\b', 'IN'], ['泰国|thailand|\\bth\\b', 'TH']]
+      for (const entry of COUNTRY_WORDS) {
+        const re = new RegExp('(?:^|[^a-z])(' + entry[0] + ')(?![a-z])', 'i')
+        if (re.test(s)) {
+          out.countries.push(entry[1])
+          s = s.replace(new RegExp('(?:^|[^a-z])(' + entry[0] + ')(?![a-z])', 'gi'), ' ')
+        }
+      }
+      out.countries = unique(out.countries)
+
       // Web of Science index words. "SCI" is what people usually mean by an
       // SCIE journal, so it selects SCIE.
       const WOS_WORDS = [['ssci', 2], ['esci', 4], ['ahci', 8], ['scie|\\bsci\\b', 1]]
@@ -754,6 +783,7 @@ window.__ModuleLoader__.load({
       out.touched.wos = out.wos.length > 0
       out.touched.minor = out.minorWords.length > 0
       out.touched.pub = out.publisherWords.length > 0
+      out.touched.country = out.countries.length > 0
 
       // Chinese topic words become the OpenAlex field they name. Longest
       // patterns run first, so 化学工程 never degrades into 化学.
@@ -884,8 +914,8 @@ window.__ModuleLoader__.load({
     // Filtering and sorting
     // ---------------------------------------------------------------------
     const EMPTY_FILTERS = {
-      topic: [], minor: [], pub: [], q: [], trend: [], top: 'any', oa: 'any', ifMin: '',
-      ifMax: '', wos: [], ei: 'any', kw: '', sort: 'q',
+      topic: [], minor: [], pub: [], country: [], q: [], trend: [], top: 'any', oa: 'any',
+      ifMin: '', ifMax: '', wos: [], ei: 'any', kw: '', sort: 'q',
     }
 
     // Impact-factor bounds are typed text so an empty box means "no bound".
@@ -925,6 +955,10 @@ window.__ModuleLoader__.load({
       }
       const pubs = filters.pub || []
       if (pubs.length > 0 && pubs.indexOf(journal.pub) < 0) {
+        return false
+      }
+      const countries = filters.country || []
+      if (countries.length > 0 && countries.indexOf(journal.pubCountry) < 0) {
         return false
       }
       const wosBits = filters.wos || []
@@ -1467,6 +1501,10 @@ window.__ModuleLoader__.load({
         setNotice(null)
         setFilters((current) => ({ ...current, pub: toggle(current.pub, value) }))
       }
+      const toggleCountry = (value) => {
+        setNotice(null)
+        setFilters((current) => ({ ...current, country: toggle(current.country, value) }))
+      }
       const toggleMinor = (value) => {
         setNotice(null)
         setFilters((current) => ({ ...current, minor: toggle(current.minor, value) }))
@@ -1491,7 +1529,7 @@ window.__ModuleLoader__.load({
         const touched = parsed.touched
         const nothing = !touched.q && !touched.trend && !touched.top && !touched.oa &&
           !touched.kw && !touched.topic && !touched.if && !touched.wos && !touched.minor &&
-          !touched.pub && !touched.ei
+          !touched.pub && !touched.ei && !touched.country
         const pubIndexes = []
         if (touched.pub && data !== null) {
           for (const word of parsed.publisherWords) {
@@ -1547,6 +1585,7 @@ window.__ModuleLoader__.load({
           ei: touched.ei ? parsed.ei : current.ei,
           minor: touched.minor && minorIndexes.length > 0 ? minorIndexes : current.minor,
           pub: touched.pub && pubIndexes.length > 0 ? pubIndexes : current.pub,
+          country: touched.country ? parsed.countries : current.country,
           wos: touched.wos ? parsed.wos : current.wos,
           ifMin: touched.if ? (parsed.ifMin === null ? '' : String(parsed.ifMin)) : current.ifMin,
           ifMax: touched.if ? (parsed.ifMax === null ? '' : String(parsed.ifMax)) : current.ifMax,
@@ -1561,7 +1600,7 @@ window.__ModuleLoader__.load({
 
       const exportCsv = () => {
         const head = [m('colName'), '2025', '2023', m('trend'), m('colIf'), m('colTop'), m('colOa'),
-          m('colField'), m('colMinor'), m('colPublisher'), m('colWos'), m('colEi')]
+          m('colField'), m('colMinor'), m('colPublisher'), m('colPubCountry'), m('colWos'), m('colEi')]
         const lines = [head.map(csvCell).join(',')]
         for (const journal of rows) {
           lines.push([
@@ -1577,6 +1616,7 @@ window.__ModuleLoader__.load({
               : m('topicUnknown')),
             csvCell((journal.minors || []).map((minor) => (data.minorNames[minor] || {}).zh || '').filter(Boolean).join('; ')),
             csvCell(journal.pub >= 0 ? data.publishers[journal.pub] : ''),
+            csvCell(countryLabel(data, journal.pubCountry)),
             csvCell(wosLabel(data, journal.wos)),
             journal.ei ? m('yes') : m('no'),
           ].join(','))
@@ -1747,6 +1787,22 @@ window.__ModuleLoader__.load({
                   ? h('span', { className: 'cjf-muted' }, m('pubMore', { n: number(pubHidden) }))
                   : null,
               ),
+            ),
+          ),
+          h('div', { className: 'cjf-group' },
+            h('span', { className: 'cjf-label' }, m('country')),
+            h('div', { className: 'cjf-chips' },
+              data === null ? null : data.countryNames.map((entry) => h(Chip, {
+                key: 'country' + entry.code,
+                on: (filters.country || []).indexOf(entry.code) >= 0,
+                onClick: () => toggleCountry(entry.code),
+                title: m('countryHint', {
+                  label: /^en/i.test(activeLocale()) ? entry.en : entry.zh,
+                  n: number(data.countryCounts[entry.code] || 0),
+                }),
+              }, /^en/i.test(activeLocale()) ? entry.en : entry.zh,
+              data === null ? null : h('span', { className: 'cjf-chipcount' },
+                number(data.countryCounts[entry.code] || 0)))),
             ),
           ),
           h('div', { className: 'cjf-group' },
@@ -2009,7 +2065,7 @@ window.__ModuleLoader__.load({
       const haystack = data.pubSearch[index] === undefined
         ? String(data.publishers[index]).toLowerCase()
         : String(data.pubSearch[index]).toLowerCase()
-      if (needle.indexOf(' ') >= 0) {
+      if (needle.indexOf(' ') >= 0 || /[^\x00-\x7F]/.test(needle)) {
         return haystack.indexOf(needle) >= 0
       }
       const tokens = haystack.split(/[^a-z0-9&+]+/)
@@ -2040,6 +2096,14 @@ window.__ModuleLoader__.load({
         }
       }
       return parts.join('+')
+    }
+
+    function countryLabel(data, code) {
+      if (!code) {
+        return ''
+      }
+      const entry = (data.countryNames || []).find((c) => c.code === code)
+      return entry ? (/^en/i.test(activeLocale()) ? entry.en : entry.zh) : code
     }
 
     function wosLabel(data, index) {

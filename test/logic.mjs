@@ -286,6 +286,25 @@ const elsevierHits = publisherHits('elsevier')
 assert.ok(elsevierHits.includes('Elsevier BV'), 'elsevier finds Elsevier BV')
 assert.ok(elsevierHits.every((name) => /^elsevier/i.test(name)), 'elsevier hits only Elsevier imprints')
 
+// publisher country: India/Thailand via OpenAlex publisher country_codes
+assert.equal(data.pubCountries.length, data.publishers.length, 'country table aligns with publishers')
+assert.equal(data.countryCounts.IN, 178, 'India publisher journal count')
+assert.equal(data.countryCounts.TH, 15, 'Thailand publisher journal count')
+const indiaRows = filterRows(data.journals, { ...emptyFilter, country: ['IN'] })
+assert.equal(indiaRows.length, 178, 'India country filter')
+assert.ok(indiaRows.every((j) => j.pubCountry === 'IN'), 'country filter keeps only IN')
+const thaiRows = filterRows(data.journals, { ...emptyFilter, country: ['TH'] })
+assert.equal(thaiRows.length, 15, 'Thailand country filter')
+assert.ok(thaiRows.every((j) => j.pubCountry === 'TH'), 'country filter keeps only TH')
+assert.deepEqual(parsePrompt('印度').countries, ['IN'], 'prompt 印度')
+assert.deepEqual(parsePrompt('泰国').countries, ['TH'], 'prompt 泰国')
+assert.deepEqual(parsePrompt('出版社国家:印度 2区').countries, ['IN'], 'prompt 出版社国家:印度')
+assert.equal(parsePrompt('出版社国家:印度 2区').q[0], 2, 'country parses alongside quartile')
+assert.ok(publisherHits('印度').length > 0 && publisherHits('印度').every((n) => n !== ''), 'publisher search 印度')
+assert.ok(publisherHits('泰国').length > 0, 'publisher search 泰国')
+assert.ok(publisherHits('india').some((n) => /medknow|indian|nis/i.test(n)), 'publisher search india')
+assert.ok(publisherHits('thailand').some((n) => /chulalongkorn|chiang|kasetsart|thai/i.test(n)), 'publisher search thailand')
+
 // EI spot checks: engineering journals are indexed, Nature is not (Compendex
 // covers engineering, not the general-science weeklies).
 for (const name of ['Journal of Cleaner Production', 'Energy', 'ADVANCED MATERIALS',
@@ -338,12 +357,12 @@ for (const name of ['Scientific Reports', 'PLoS One', 'Nature', 'Science', 'PNAS
 const touched = parsePrompt('升级')
 assert.deepEqual(touched.touched,
   { q: false, trend: true, top: false, oa: false, ei: false, kw: false, topic: false, if: false,
-    wos: false, minor: false, pub: false },
+    wos: false, minor: false, pub: false, country: false },
   'touched flags')
-const touchedAll = parsePrompt('2区以上 非OA top graphene 新增 材料 IF>5 SCIE EI 小类:法学 出版社:Wiley')
+const touchedAll = parsePrompt('2区以上 非OA top graphene 新增 材料 IF>5 SCIE EI 小类:法学 出版社:Wiley 印度')
 assert.deepEqual(touchedAll.touched,
   { q: true, trend: true, top: true, oa: true, ei: true, kw: true, topic: true, if: true, wos: true,
-    minor: true, pub: true },
+    minor: true, pub: true, country: true },
   'all touched')
 const touchedWos = parsePrompt('SCIE')
 assert.equal(touchedWos.touched.wos, true, 'sci alone touches wos')
